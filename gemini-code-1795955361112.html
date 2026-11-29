@@ -1,0 +1,1398 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="資産・収支管理" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>資産・収支一元管理</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      max-width: 100vw;
+      overflow-x: hidden;
+      background-color: #f8fafc;
+      color: #0f172a;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+    }
+    .app-shell {
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      padding-bottom: env(safe-area-inset-bottom, 24px);
+    }
+    input, select, textarea {
+      font-size: 16px !important;
+    }
+    .carousel-viewport {
+      width: 100%;
+      overflow: hidden;
+      position: relative;
+      touch-action: pan-y;
+    }
+    .carousel-track {
+      display: flex;
+      width: 100%;
+      transition: transform 0.32s cubic-bezier(0.25, 1, 0.5, 1);
+      will-change: transform;
+    }
+    .carousel-slide {
+      flex: 0 0 100%;
+      width: 100%;
+      min-width: 0;
+    }
+    body.modal-open {
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="app-shell max-w-md mx-auto bg-slate-50 shadow-sm relative">
+    <!-- Top Header -->
+    <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-3 min-w-0">
+        <button id="btn-menu-open" type="button" aria-label="メニューを開く" class="p-2 -ml-2 rounded-xl text-slate-700 hover:bg-slate-100 active:bg-slate-200 transition">
+          <i data-lucide="menu" class="w-6 h-6"></i>
+        </button>
+        <div class="min-w-0">
+          <h1 id="header-title" class="text-base font-bold text-slate-900 truncate">ダッシュボード</h1>
+          <p id="save-status" class="text-[11px] text-emerald-600 flex items-center gap-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span>
+            端末に自動保存済み
+          </p>
+        </div>
+      </div>
+      <button id="btn-open-tx" type="button" class="bg-slate-900 text-white text-xs font-semibold px-3.5 py-2 rounded-xl shadow-sm active:scale-95 transition flex items-center gap-1.5 shrink-0">
+        <i data-lucide="plus" class="w-4 h-4"></i>
+        収支記録
+      </button>
+    </header>
+
+    <!-- Main View Container -->
+    <main class="flex-1 px-4 pt-4 pb-10 space-y-5 min-w-0">
+      <!-- ==================== VIEW: DASHBOARD ==================== -->
+      <div id="view-dashboard" class="space-y-5">
+        <!-- Net Worth Summary Card -->
+        <section class="bg-slate-900 text-white rounded-2xl p-4 shadow-md relative overflow-hidden">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <p class="text-xs text-slate-300 font-medium">純資産（預金＋証券 − クレカ利用）</p>
+              <p id="summary-net-worth" class="text-2xl font-bold tracking-tight mt-1">¥0</p>
+            </div>
+            <span id="summary-month-label" class="text-[11px] bg-white/10 text-slate-200 px-2.5 py-1 rounded-full font-medium"></span>
+          </div>
+          <div class="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-white/10 text-xs">
+            <div>
+              <p class="text-slate-400 text-[11px]">銀行預金合計</p>
+              <p id="summary-bank-total" class="font-semibold mt-0.5 truncate">¥0</p>
+            </div>
+            <div>
+              <p class="text-slate-400 text-[11px]">証券口座</p>
+              <p id="summary-sec-total" class="font-semibold text-sky-300 mt-0.5 truncate">¥0</p>
+            </div>
+            <div>
+              <p class="text-slate-400 text-[11px]">クレカ引落予定</p>
+              <p id="summary-card-total" class="font-semibold text-rose-300 mt-0.5 truncate">¥0</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Carousel Section -->
+        <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden min-w-0">
+          <div class="px-4 pt-3.5 pb-2 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span id="carousel-badge" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">1 / 3</span>
+              <h2 id="carousel-title" class="text-sm font-bold text-slate-800">銀行別残高シェア（円グラフ）</h2>
+            </div>
+            <div class="flex items-center gap-1">
+              <button id="btn-carousel-prev" type="button" aria-label="前のスライド" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 active:bg-slate-200">
+                <i data-lucide="chevron-left" class="w-4 h-4"></i>
+              </button>
+              <button id="btn-carousel-next" type="button" aria-label="次のスライド" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 active:bg-slate-200">
+                <i data-lucide="chevron-right" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+
+          <div id="carousel-viewport" class="carousel-viewport">
+            <div id="carousel-track" class="carousel-track">
+              <!-- Slide 1: Bank Donut Chart -->
+              <div class="carousel-slide px-4 pb-4">
+                <div class="relative w-full h-52 flex items-center justify-center">
+                  <canvas id="bankChart"></canvas>
+                </div>
+                <div id="bank-legend" class="grid grid-cols-2 gap-2 mt-2 pt-2 border-t border-slate-100 text-xs"></div>
+              </div>
+
+              <!-- Slide 2: Monthly Income vs Expense Bar -->
+              <div class="carousel-slide px-4 pb-4">
+                <div class="flex items-center justify-between mb-3">
+                  <span class="text-xs text-slate-500">今月の収支バランス</span>
+                  <span id="monthly-diff-badge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">+¥0</span>
+                </div>
+                <div class="space-y-3 bg-slate-50 p-3 rounded-xl border border-slate-100">
+                  <div>
+                    <div class="flex justify-between text-xs mb-1">
+                      <span class="font-medium text-slate-600">収入合計</span>
+                      <span id="monthly-income-text" class="font-bold text-emerald-600">¥0</span>
+                    </div>
+                    <div class="w-full h-3 bg-slate-200 rounded-full overflow-hidden">
+                      <div id="bar-income" class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                  </div>
+                  <div>
+                    <div class="flex justify-between text-xs mb-1">
+                      <span class="font-medium text-slate-600">支出合計</span>
+                      <span id="monthly-expense-text" class="font-bold text-rose-600">¥0</span>
+                    </div>
+                    <div class="w-full h-3 bg-slate-200 rounded-full overflow-hidden">
+                      <div id="bar-expense" class="h-full bg-rose-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="mt-3">
+                  <p class="text-[11px] font-semibold text-slate-500 mb-2">今月の支出内訳（カテゴリ別）</p>
+                  <div id="expense-category-bars" class="space-y-2 max-h-28 overflow-y-auto pr-1"></div>
+                </div>
+              </div>
+
+              <!-- Slide 3: Purpose Savings Goals -->
+              <div class="carousel-slide px-4 pb-4">
+                <div class="flex items-center justify-between mb-2.5">
+                  <span class="text-xs text-slate-500">タップで貯金額を追加・編集</span>
+                  <button id="btn-add-goal" type="button" class="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-lg active:bg-indigo-100">
+                    ＋ 目標追加
+                  </button>
+                </div>
+                <div id="goals-list" class="space-y-2.5 max-h-60 overflow-y-auto pr-0.5"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Carousel Dots -->
+          <div class="pb-3 flex justify-center gap-1.5">
+            <button type="button" data-slide="0" class="carousel-dot w-5 h-1.5 rounded-full bg-slate-800 transition-all"></button>
+            <button type="button" data-slide="1" class="carousel-dot w-1.5 h-1.5 rounded-full bg-slate-300 transition-all"></button>
+            <button type="button" data-slide="2" class="carousel-dot w-1.5 h-1.5 rounded-full bg-slate-300 transition-all"></button>
+          </div>
+        </section>
+
+        <!-- Accounts & Cards Section -->
+        <section class="space-y-2.5">
+          <div class="flex items-center justify-between px-0.5">
+            <h2 class="text-sm font-bold text-slate-800">口座・カード・証券一覧</h2>
+            <button id="btn-edit-accounts" type="button" class="text-xs font-semibold text-slate-600 bg-white border border-slate-200 px-2.5 py-1 rounded-lg shadow-2xs active:bg-slate-100 flex items-center gap-1">
+              <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+              構成編集
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-500 px-0.5">項目をタップすると現在の残高・利用額をすぐ更新できます</p>
+          <div id="dashboard-accounts-list" class="space-y-2"></div>
+        </section>
+
+        <!-- Recent Transactions Section -->
+        <section class="space-y-2.5">
+          <div class="flex items-center justify-between px-0.5">
+            <h2 class="text-sm font-bold text-slate-800">最近のざっくり収支メモ</h2>
+            <div class="flex items-center gap-1.5">
+              <button id="btn-edit-categories" type="button" class="text-xs font-semibold text-slate-600 bg-white border border-slate-200 px-2.5 py-1 rounded-lg shadow-2xs active:bg-slate-100">
+                項目編集
+              </button>
+              <button id="btn-goto-history" type="button" class="text-xs font-semibold text-indigo-600 px-1.5 py-1">
+                すべて見る
+              </button>
+            </div>
+          </div>
+          <div id="dashboard-tx-list" class="bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100 overflow-hidden"></div>
+        </section>
+      </div>
+
+      <!-- ==================== VIEW: ACCOUNTS MANAGEMENT ==================== -->
+      <div id="view-accounts" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 flex items-center justify-between">
+          <div>
+            <p class="text-xs text-slate-500">登録中の口座・カード</p>
+            <p id="accounts-count-label" class="text-base font-bold text-slate-900 mt-0.5">0件</p>
+          </div>
+          <button id="btn-edit-accounts-sub" type="button" class="bg-slate-900 text-white text-xs font-semibold px-3.5 py-2 rounded-xl flex items-center gap-1.5 active:scale-95 transition">
+            <i data-lucide="plus-circle" class="w-4 h-4"></i>
+            追加・編集・削除
+          </button>
+        </div>
+        <div id="full-accounts-list" class="space-y-2.5"></div>
+      </div>
+
+      <!-- ==================== VIEW: TRANSACTION HISTORY ==================== -->
+      <div id="view-history" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 flex items-center justify-between gap-2">
+          <select id="filter-month" class="bg-slate-100 text-slate-800 text-sm font-semibold rounded-xl px-3 py-2 border-0 focus:ring-2 focus:ring-slate-900"></select>
+          <button id="btn-edit-categories-sub" type="button" class="text-xs font-semibold text-slate-700 bg-slate-100 px-3 py-2 rounded-xl active:bg-slate-200">
+            カテゴリ編集
+          </button>
+        </div>
+        <div id="full-tx-list" class="bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100 overflow-hidden"></div>
+      </div>
+    </main>
+
+    <!-- ==================== SLIDE-OVER HAMBURGER MENU ==================== -->
+    <div id="drawer-backdrop" class="fixed inset-0 bg-slate-900/50 z-40 hidden transition-opacity"></div>
+    <aside id="drawer-menu" class="fixed top-0 left-0 bottom-0 w-72 max-w-[82vw] bg-white z-50 transform -translate-x-full transition-transform duration-200 ease-out flex flex-col shadow-2xl">
+      <div class="p-5 bg-slate-900 text-white flex items-center justify-between">
+        <div>
+          <p class="text-xs text-slate-400">Personal Finance</p>
+          <p class="text-base font-bold mt-0.5">資産・収支管理</p>
+        </div>
+        <button id="btn-menu-close" type="button" aria-label="メニューを閉じる" class="p-1.5 rounded-lg text-slate-300 hover:bg-white/10">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <nav class="p-3 space-y-1 flex-1 overflow-y-auto">
+        <button type="button" data-nav="dashboard" class="nav-item w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold bg-slate-100 text-slate-900">
+          <i data-lucide="layout-dashboard" class="w-5 h-5 text-slate-700"></i>
+          ダッシュボード
+        </button>
+        <button type="button" data-nav="accounts" class="nav-item w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-50">
+          <i data-lucide="landmark" class="w-5 h-5 text-slate-500"></i>
+          口座・カード残高管理
+        </button>
+        <button type="button" data-nav="history" class="nav-item w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-50">
+          <i data-lucide="receipt-text" class="w-5 h-5 text-slate-500"></i>
+          ざっくり収支履歴
+        </button>
+
+        <div class="my-3 border-t border-slate-100"></div>
+        <p class="px-3.5 py-1 text-[11px] font-bold text-slate-400 uppercase tracking-wider">データ管理（スマホ内保存）</p>
+
+        <button id="btn-export-json" type="button" class="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50">
+          <i data-lucide="download" class="w-5 h-5 text-slate-500"></i>
+          バックアップ保存 (JSON)
+        </button>
+        <label class="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer">
+          <i data-lucide="upload" class="w-5 h-5 text-slate-500"></i>
+          バックアップ復元
+          <input id="input-import-json" type="file" accept=".json,application/json" class="hidden" />
+        </label>
+        <button id="btn-reset-data" type="button" class="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-medium text-rose-600 hover:bg-rose-50">
+          <i data-lucide="rotate-ccw" class="w-5 h-5 text-rose-500"></i>
+          初期データに戻す
+        </button>
+      </nav>
+
+      <div class="p-4 border-t border-slate-100 text-[11px] text-slate-400">
+        すべてのデータは現在のスマホ・ブラウザ内に安全に自動保存されます。
+      </div>
+    </aside>
+
+    <!-- ==================== MODAL: QUICK BALANCE UPDATE ==================== -->
+    <div id="modal-balance" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 p-0 sm:p-4">
+      <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-2xl p-5 space-y-4 shadow-xl">
+        <div class="flex items-center justify-between">
+          <div>
+            <span id="modal-bal-type" class="text-[11px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">銀行口座</span>
+            <h3 id="modal-bal-name" class="text-base font-bold text-slate-900 mt-1">口座名</h3>
+          </div>
+          <button type="button" data-close-modal="modal-balance" class="p-2 rounded-full text-slate-400 hover:bg-slate-100">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+
+        <div>
+          <label id="modal-bal-label" for="input-bal-amount" class="block text-xs font-semibold text-slate-600 mb-1.5">現在の残高（円）</label>
+          <input id="input-bal-amount" type="text" inputmode="numeric" placeholder="0" class="w-full px-3.5 py-3 rounded-xl border border-slate-300 text-lg font-bold text-slate-900 focus:outline-none focus:border-slate-900" />
+          <div class="flex gap-2 mt-2">
+            <button type="button" data-quick-add="10000" class="flex-1 py-1.5 text-xs font-semibold bg-slate-100 rounded-lg text-slate-700 active:bg-slate-200">+1万</button>
+            <button type="button" data-quick-add="50000" class="flex-1 py-1.5 text-xs font-semibold bg-slate-100 rounded-lg text-slate-700 active:bg-slate-200">+5万</button>
+            <button type="button" data-quick-add="-10000" class="flex-1 py-1.5 text-xs font-semibold bg-slate-100 rounded-lg text-slate-700 active:bg-slate-200">-1万</button>
+            <button type="button" data-quick-add="0" class="flex-1 py-1.5 text-xs font-semibold bg-rose-50 rounded-lg text-rose-600 active:bg-rose-100">クリア</button>
+          </div>
+        </div>
+
+        <button id="btn-save-balance" type="button" class="w-full py-3 bg-slate-900 text-white font-bold rounded-xl text-sm active:scale-[0.99] transition">
+          残高を保存する
+        </button>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: ADD TRANSACTION ==================== -->
+    <div id="modal-tx" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 p-0 sm:p-4">
+      <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-2xl p-5 space-y-4 shadow-xl max-h-[90dvh] overflow-y-auto">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-bold text-slate-900">ざっくり収支を記録</h3>
+          <button type="button" data-close-modal="modal-tx" class="p-2 rounded-full text-slate-400 hover:bg-slate-100">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
+          <button id="tab-tx-expense" type="button" class="py-2 text-xs font-bold rounded-lg bg-white text-rose-600 shadow-2xs transition">支出（使った）</button>
+          <button id="tab-tx-income" type="button" class="py-2 text-xs font-bold rounded-lg text-slate-600 transition">収入（入った）</button>
+        </div>
+
+        <div class="space-y-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">金額（円）</label>
+            <input id="input-tx-amount" type="text" inputmode="numeric" placeholder="例: 3500" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 focus:outline-none focus:border-slate-900" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label class="text-xs font-semibold text-slate-600">カテゴリ</label>
+                <button id="btn-open-cat-from-tx" type="button" class="text-[11px] font-semibold text-indigo-600">編集</button>
+              </div>
+              <select id="select-tx-category" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-800 text-sm"></select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">日付</label>
+              <input id="input-tx-date" type="date" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-800 text-sm" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">対象の口座・カード（残高へ自動反映）</label>
+            <select id="select-tx-account" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-800 text-sm"></select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">メモ（任意）</label>
+            <input id="input-tx-memo" type="text" placeholder="例: スーパー、バイト代など" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-slate-800 text-sm" />
+          </div>
+        </div>
+
+        <button id="btn-save-tx" type="button" class="w-full py-3 bg-slate-900 text-white font-bold rounded-xl text-sm active:scale-[0.99] transition">
+          記録を追加する
+        </button>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: MANAGE ACCOUNTS ==================== -->
+    <div id="modal-manage-accounts" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 p-0 sm:p-4">
+      <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-2xl p-5 space-y-4 shadow-xl max-h-[90dvh] flex flex-col">
+        <div class="flex items-center justify-between shrink-0">
+          <h3 class="text-base font-bold text-slate-900">口座・カード・証券の編集</h3>
+          <button type="button" data-close-modal="modal-manage-accounts" class="p-2 rounded-full text-slate-400 hover:bg-slate-100">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+
+        <div id="manage-accounts-list" class="space-y-2 overflow-y-auto flex-1 pr-1"></div>
+
+        <div class="pt-3 border-t border-slate-200 space-y-2.5 shrink-0">
+          <p class="text-xs font-bold text-slate-700">＋ 新しい口座・カードを追加</p>
+          <div class="grid grid-cols-3 gap-2">
+            <select id="new-acc-type" class="col-span-1 px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white">
+              <option value="bank">銀行口座</option>
+              <option value="card">クレカ</option>
+              <option value="securities">証券口座</option>
+            </select>
+            <input id="new-acc-name" type="text" placeholder="名称（例: 三井住友）" class="col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div class="flex items-center gap-2">
+            <input id="new-acc-sub" type="text" placeholder="サブメモ（例: 引き落とし用）" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <input id="new-acc-color" type="color" value="#0ea5e9" class="w-10 h-10 p-1 rounded-xl border border-slate-300 bg-white cursor-pointer" />
+            <button id="btn-add-account" type="button" class="px-4 py-2.5 bg-slate-900 text-white text-xs font-bold rounded-xl shrink-0">追加</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: MANAGE CATEGORIES ==================== -->
+    <div id="modal-manage-categories" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 p-0 sm:p-4">
+      <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-2xl p-5 space-y-4 shadow-xl max-h-[85dvh] flex flex-col">
+        <div class="flex items-center justify-between shrink-0">
+          <h3 class="text-base font-bold text-slate-900">収支カテゴリの編集</h3>
+          <button type="button" data-close-modal="modal-manage-categories" class="p-2 rounded-full text-slate-400 hover:bg-slate-100">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl shrink-0">
+          <button id="tab-cat-expense" type="button" class="py-1.5 text-xs font-bold rounded-lg bg-white text-slate-900 shadow-2xs">支出カテゴリ</button>
+          <button id="tab-cat-income" type="button" class="py-1.5 text-xs font-bold rounded-lg text-slate-600">収入カテゴリ</button>
+        </div>
+
+        <div id="manage-categories-list" class="space-y-2 overflow-y-auto flex-1 pr-1"></div>
+
+        <div class="pt-3 border-t border-slate-200 flex gap-2 shrink-0">
+          <input id="new-cat-name" type="text" placeholder="新しい項目名（例: カフェ・趣味）" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          <button id="btn-add-category" type="button" class="px-4 py-2 bg-slate-900 text-white text-xs font-bold rounded-xl shrink-0">追加</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: SAVINGS GOAL EDIT/ADD ==================== -->
+    <div id="modal-goal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 p-0 sm:p-4">
+      <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-2xl p-5 space-y-4 shadow-xl">
+        <div class="flex items-center justify-between">
+          <h3 id="modal-goal-title" class="text-base font-bold text-slate-900">目的別貯金の編集</h3>
+          <button type="button" data-close-modal="modal-goal" class="p-2 rounded-full text-slate-400 hover:bg-slate-100">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+
+        <div class="space-y-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">目標タイトル</label>
+            <input id="input-goal-name" type="text" placeholder="例: 海外渡航・旅行資金" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold" />
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">現在の貯金額（円）</label>
+              <input id="input-goal-current" type="text" inputmode="numeric" placeholder="0" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">目標金額（円）</label>
+              <input id="input-goal-target" type="text" inputmode="numeric" placeholder="300000" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold" />
+            </div>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" data-goal-add="10000" class="flex-1 py-1.5 text-xs font-semibold bg-indigo-50 text-indigo-700 rounded-lg">+1万円貯金</button>
+            <button type="button" data-goal-add="30000" class="flex-1 py-1.5 text-xs font-semibold bg-indigo-50 text-indigo-700 rounded-lg">+3万円貯金</button>
+            <button type="button" data-goal-add="50000" class="flex-1 py-1.5 text-xs font-semibold bg-indigo-50 text-indigo-700 rounded-lg">+5万円貯金</button>
+          </div>
+        </div>
+
+        <div class="flex gap-2 pt-1">
+          <button id="btn-delete-goal" type="button" class="px-4 py-3 bg-rose-50 text-rose-600 font-bold rounded-xl text-xs hidden">削除</button>
+          <button id="btn-save-goal" type="button" class="flex-1 py-3 bg-slate-900 text-white font-bold rounded-xl text-sm">保存する</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const STORAGE_KEY = "wakuyuta_money_manager_v1";
+      const MAX_AMOUNT = 9999999999;
+
+      // Local-timezone YYYY-MM-DD helper (avoids JST morning UTC date shift)
+      function getLocalDateStr(d = new Date()) {
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, "0");
+        const dd = String(d.getDate()).padStart(2, "0");
+        return `${yyyy}-${mm}-${dd}`;
+      }
+
+      function getDefaultState() {
+        const today = getLocalDateStr();
+        return {
+          version: 1,
+          accounts: [
+            { id: "acc_rakuten", type: "bank", name: "楽天銀行", sub: "メイン・引き落とし", balance: 420000, color: "#bf0000" },
+            { id: "acc_kyoto", type: "bank", name: "京都銀行", sub: "生活費・地元口座", balance: 280000, color: "#005bac" },
+            { id: "acc_yucho", type: "bank", name: "ゆうちょ銀行", sub: "貯蓄用口座", balance: 350000, color: "#009944" },
+            { id: "acc_kyoshin", type: "bank", name: "京都中央信用金庫", sub: "サブ預金口座", balance: 190000, color: "#e67e22" },
+            { id: "acc_card1", type: "card", name: "クレジットカード①", sub: "メイン決済カード", balance: 45000, color: "#6366f1" },
+            { id: "acc_card2", type: "card", name: "クレジットカード②", sub: "サブ・固定費カード", balance: 18000, color: "#8b5cf6" },
+            { id: "acc_sec", type: "securities", name: "証券口座", sub: "NISA・投資信託", balance: 550000, color: "#0ea5e9" }
+          ],
+          categories: {
+            expense: ["食費・日用品", "外食・カフェ", "交通・交際費", "固定費・サブスク", "趣味・買い物", "その他支出"],
+            income: ["給与・バイト代", "臨時収入・お小遣い", "その他収入"]
+          },
+          goals: [
+            { id: "goal_1", name: "海外滞在・旅行資金", current: 240000, target: 500000, color: "#4f46e5" },
+            { id: "goal_2", name: "緊急予備資金", current: 300000, target: 300000, color: "#10b981" }
+          ],
+          transactions: [
+            { id: "tx_init_1", type: "income", amount: 85000, category: "給与・バイト代", accountId: "acc_rakuten", date: today, memo: "今月分給与" },
+            { id: "tx_init_2", type: "expense", amount: 12400, category: "食費・日用品", accountId: "acc_card1", date: today, memo: "まとめ買い" }
+          ]
+        };
+      }
+
+      function uid(prefix = "id") {
+        if (window.crypto && typeof window.crypto.randomUUID === "function") {
+          return `${prefix}_${window.crypto.randomUUID().slice(0, 8)}`;
+        }
+        return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      }
+
+      function sanitizeAmount(val) {
+        if (typeof val === "number") {
+          if (!Number.isFinite(val)) return 0;
+          return Math.max(0, Math.min(MAX_AMOUNT, Math.round(val)));
+        }
+        const half = String(val || "")
+          .replace(/[０-９]/g, (s) => String.fromCharCode(s.charCodeAt(0) - 0xfee0))
+          .replace(/[^0-9]/g, "");
+        if (!half) return 0;
+        const num = parseInt(half, 10);
+        return Number.isFinite(num) ? Math.max(0, Math.min(MAX_AMOUNT, num)) : 0;
+      }
+
+      function formatYen(num) {
+        const n = Math.round(Number(num) || 0);
+        const sign = n < 0 ? "-" : "";
+        return `${sign}¥${Math.abs(n).toLocaleString("ja-JP")}`;
+      }
+
+      function esc(str) {
+        return String(str ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return getDefaultState();
+          const parsed = JSON.parse(raw);
+          if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.accounts)) {
+            return getDefaultState();
+          }
+          const def = getDefaultState();
+          return {
+            version: 1,
+            accounts: parsed.accounts.map((a) => ({
+              id: String(a.id || uid("acc")),
+              type: ["bank", "card", "securities"].includes(a.type) ? a.type : "bank",
+              name: String(a.name || "名称未設定").slice(0, 30),
+              sub: String(a.sub || "").slice(0, 40),
+              balance: sanitizeAmount(a.balance),
+              color: /^#[0-9a-fA-F]{6}$/.test(a.color) ? a.color : "#3b82f6"
+            })),
+            categories: {
+              expense: Array.isArray(parsed.categories?.expense) && parsed.categories.expense.length
+                ? parsed.categories.expense.map((c) => String(c).slice(0, 24))
+                : def.categories.expense,
+              income: Array.isArray(parsed.categories?.income) && parsed.categories.income.length
+                ? parsed.categories.income.map((c) => String(c).slice(0, 24))
+                : def.categories.income
+            },
+            goals: Array.isArray(parsed.goals)
+              ? parsed.goals.map((g) => ({
+                  id: String(g.id || uid("goal")),
+                  name: String(g.name || "目標").slice(0, 30),
+                  current: sanitizeAmount(g.current),
+                  target: Math.max(1, sanitizeAmount(g.target)),
+                  color: /^#[0-9a-fA-F]{6}$/.test(g.color) ? g.color : "#4f46e5"
+                }))
+              : def.goals,
+            transactions: Array.isArray(parsed.transactions)
+              ? parsed.transactions.map((t) => ({
+                  id: String(t.id || uid("tx")),
+                  type: t.type === "income" ? "income" : "expense",
+                  amount: sanitizeAmount(t.amount),
+                  category: String(t.category || "その他").slice(0, 24),
+                  accountId: String(t.accountId || ""),
+                  date: /^\d{4}-\d{2}-\d{2}$/.test(t.date) ? t.date : getLocalDateStr(),
+                  memo: String(t.memo || "").slice(0, 50)
+                }))
+              : []
+          };
+        } catch (e) {
+          console.error("Failed to load local data:", e);
+          return getDefaultState();
+        }
+      }
+
+      let state = loadState();
+      let currentSlide = 0;
+      let currentView = "dashboard";
+      let editingAccountId = null;
+      let editingGoalId = null;
+      let txFormType = "expense";
+      let catEditTab = "expense";
+      let bankChartInstance = null;
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          const statusEl = document.getElementById("save-status");
+          if (statusEl) {
+            statusEl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span>スマホ内に保存完了`;
+            statusEl.className = "text-[11px] text-emerald-600 flex items-center gap-1";
+          }
+        } catch (e) {
+          console.error("Storage save error:", e);
+          const statusEl = document.getElementById("save-status");
+          if (statusEl) {
+            statusEl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-rose-500 inline-block"></span>保存エラー（容量上限など）`;
+            statusEl.className = "text-[11px] text-rose-600 flex items-center gap-1";
+          }
+        }
+      }
+
+      function openModal(id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.remove("hidden");
+        el.classList.add("flex");
+        document.body.classList.add("modal-open");
+      }
+
+      function closeModal(id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.add("hidden");
+        el.classList.remove("flex");
+        const anyOpen = Array.from(document.querySelectorAll("[id^='modal-']")).some((m) => !m.classList.contains("hidden"));
+        if (!anyOpen) {
+          document.body.classList.remove("modal-open");
+        }
+      }
+
+      function openDrawer() {
+        document.getElementById("drawer-backdrop").classList.remove("hidden");
+        document.getElementById("drawer-menu").classList.remove("-translate-x-full");
+      }
+
+      function closeDrawer() {
+        document.getElementById("drawer-backdrop").classList.add("hidden");
+        document.getElementById("drawer-menu").classList.add("-translate-x-full");
+      }
+
+      function switchView(viewName) {
+        currentView = viewName;
+        ["dashboard", "accounts", "history"].forEach((v) => {
+          const el = document.getElementById(`view-${v}`);
+          if (el) el.classList.toggle("hidden", v !== viewName);
+        });
+
+        const titles = {
+          dashboard: "ダッシュボード",
+          accounts: "口座・カード残高管理",
+          history: "ざっくり収支履歴"
+        };
+        document.getElementById("header-title").textContent = titles[viewName] || "ダッシュボード";
+
+        document.querySelectorAll(".nav-item").forEach((btn) => {
+          const active = btn.dataset.nav === viewName;
+          btn.className = active
+            ? "nav-item w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold bg-slate-100 text-slate-900"
+            : "nav-item w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-50";
+        });
+
+        closeDrawer();
+        renderAll();
+      }
+
+      const slideMeta = [
+        { badge: "1 / 3", title: "銀行別残高シェア（円グラフ）" },
+        { badge: "2 / 3", title: "今月の収支バランス" },
+        { badge: "3 / 3", title: "目的別貯金トラッカー" }
+      ];
+
+      function goToSlide(index) {
+        currentSlide = (index + 3) % 3;
+        const track = document.getElementById("carousel-track");
+        track.style.transform = `translateX(-${currentSlide * 100}%)`;
+
+        document.getElementById("carousel-badge").textContent = slideMeta[currentSlide].badge;
+        document.getElementById("carousel-title").textContent = slideMeta[currentSlide].title;
+
+        document.querySelectorAll(".carousel-dot").forEach((dot, idx) => {
+          dot.className = idx === currentSlide
+            ? "carousel-dot w-5 h-1.5 rounded-full bg-slate-800 transition-all"
+            : "carousel-dot w-1.5 h-1.5 rounded-full bg-slate-300 transition-all";
+        });
+      }
+
+      function renderSummaryAndCharts() {
+        const banks = state.accounts.filter((a) => a.type === "bank");
+        const cards = state.accounts.filter((a) => a.type === "card");
+        const secs = state.accounts.filter((a) => a.type === "securities");
+
+        const bankTotal = banks.reduce((s, a) => s + a.balance, 0);
+        const cardTotal = cards.reduce((s, a) => s + a.balance, 0);
+        const secTotal = secs.reduce((s, a) => s + a.balance, 0);
+        const netWorth = bankTotal + secTotal - cardTotal;
+
+        const now = new Date();
+        const currentYm = getLocalDateStr(now).slice(0, 7);
+        document.getElementById("summary-month-label").textContent = `${now.getFullYear()}年${now.getMonth() + 1}月`;
+
+        document.getElementById("summary-net-worth").textContent = formatYen(netWorth);
+        document.getElementById("summary-bank-total").textContent = formatYen(bankTotal);
+        document.getElementById("summary-sec-total").textContent = formatYen(secTotal);
+        document.getElementById("summary-card-total").textContent = formatYen(cardTotal);
+
+        const canvas = document.getElementById("bankChart");
+        const legendEl = document.getElementById("bank-legend");
+        if (canvas && typeof Chart !== "undefined") {
+          const labels = banks.length ? banks.map((b) => b.name) : ["銀行口座なし"];
+          const data = banks.length && bankTotal > 0 ? banks.map((b) => b.balance) : [1];
+          const colors = banks.length && bankTotal > 0 ? banks.map((b) => b.color) : ["#e2e8f0"];
+
+          if (bankChartInstance) {
+            bankChartInstance.data.labels = labels;
+            bankChartInstance.data.datasets[0].data = data;
+            bankChartInstance.data.datasets[0].backgroundColor = colors;
+            bankChartInstance.update();
+          } else {
+            bankChartInstance = new Chart(canvas.getContext("2d"), {
+              type: "doughnut",
+              data: {
+                labels,
+                datasets: [{
+                  data,
+                  backgroundColor: colors,
+                  borderWidth: 2,
+                  borderColor: "#ffffff",
+                  hoverOffset: 4
+                }]
+              },
+              options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: "62%",
+                plugins: {
+                  legend: { display: false },
+                  tooltip: {
+                    callbacks: {
+                      label: (ctx) => {
+                        if (bankTotal === 0) return " 残高 ¥0";
+                        const val = ctx.parsed || 0;
+                        const pct = ((val / bankTotal) * 100).toFixed(1);
+                        return ` ${ctx.label}: ${formatYen(val)} (${pct}%)`;
+                      }
+                    }
+                  }
+                }
+              }
+            });
+          }
+        }
+
+        if (legendEl) {
+          if (!banks.length) {
+            legendEl.innerHTML = `<p class="col-span-2 text-center text-slate-400 py-1">銀行口座が登録されていません</p>`;
+          } else {
+            legendEl.innerHTML = banks.map((b) => {
+              const pct = bankTotal > 0 ? Math.round((b.balance / bankTotal) * 100) : 0;
+              return `
+                <div class="flex items-center justify-between bg-slate-50 px-2.5 py-1.5 rounded-lg min-w-0">
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${esc(b.color)}"></span>
+                    <span class="truncate text-slate-700 font-medium">${esc(b.name)}</span>
+                  </div>
+                  <span class="font-bold text-slate-900 ml-1 shrink-0">${pct}%</span>
+                </div>
+              `;
+            }).join("");
+          }
+        }
+
+        const monthTxs = state.transactions.filter((t) => t.date.startsWith(currentYm));
+        const mIncome = monthTxs.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
+        const mExpense = monthTxs.filter((t) => t.type === "expense").reduce((s, t) => s + t.amount, 0);
+        const mDiff = mIncome - mExpense;
+
+        document.getElementById("monthly-income-text").textContent = formatYen(mIncome);
+        document.getElementById("monthly-expense-text").textContent = formatYen(mExpense);
+
+        const diffBadge = document.getElementById("monthly-diff-badge");
+        diffBadge.textContent = `${mDiff >= 0 ? "+" : ""}${formatYen(mDiff)}`;
+        diffBadge.className = mDiff >= 0
+          ? "text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700"
+          : "text-xs font-bold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700";
+
+        const maxVal = Math.max(mIncome, mExpense, 1);
+        document.getElementById("bar-income").style.width = `${Math.round((mIncome / maxVal) * 100)}%`;
+        document.getElementById("bar-expense").style.width = `${Math.round((mExpense / maxVal) * 100)}%`;
+
+        const catMap = {};
+        monthTxs.filter((t) => t.type === "expense").forEach((t) => {
+          catMap[t.category] = (catMap[t.category] || 0) + t.amount;
+        });
+        const catEntries = Object.entries(catMap).sort((a, b) => b[1] - a[1]);
+        const catBarsEl = document.getElementById("expense-category-bars");
+        if (!catEntries.length) {
+          catBarsEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-3">今月の支出記録はまだありません</p>`;
+        } else {
+          catBarsEl.innerHTML = catEntries.map(([cat, amt]) => {
+            const pct = mExpense > 0 ? Math.round((amt / mExpense) * 100) : 0;
+            return `
+              <div class="text-xs">
+                <div class="flex justify-between mb-0.5">
+                  <span class="text-slate-700 font-medium">${esc(cat)}</span>
+                  <span class="text-slate-600 font-semibold">${formatYen(amt)} (${pct}%)</span>
+                </div>
+                <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                  <div class="h-full bg-slate-700 rounded-full" style="width:${pct}%"></div>
+                </div>
+              </div>
+            `;
+          }).join("");
+        }
+
+        const goalsEl = document.getElementById("goals-list");
+        if (!state.goals.length) {
+          goalsEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-8">「＋ 目標追加」から旅行や予備資金などの貯金目標を作成できます</p>`;
+        } else {
+          goalsEl.innerHTML = state.goals.map((g) => {
+            const pct = Math.min(100, Math.round((g.current / Math.max(1, g.target)) * 100));
+            const achieved = g.current >= g.target;
+            return `
+              <div data-goal-id="${esc(g.id)}" class="goal-card p-3 rounded-xl border border-slate-200/90 bg-slate-50/70 active:bg-slate-100 cursor-pointer transition">
+                <div class="flex items-center justify-between gap-2 mb-1.5">
+                  <span class="text-xs font-bold text-slate-800 truncate">${esc(g.name)}</span>
+                  <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${achieved ? "bg-emerald-100 text-emerald-700" : "bg-indigo-100 text-indigo-700"}">
+                    ${achieved ? "達成！" : `${pct}%`}
+                  </span>
+                </div>
+                <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden mb-1.5">
+                  <div class="h-full rounded-full transition-all duration-300 ${achieved ? "bg-emerald-500" : "bg-indigo-600"}" style="width:${pct}%"></div>
+                </div>
+                <div class="flex justify-between text-[11px] text-slate-500">
+                  <span>現在: <strong class="text-slate-800">${formatYen(g.current)}</strong></span>
+                  <span>目標: ${formatYen(g.target)}</span>
+                </div>
+              </div>
+            `;
+          }).join("");
+        }
+      }
+
+      function createAccountCardHTML(acc) {
+        const typeMeta = {
+          bank: { label: "銀行", badgeClass: "bg-sky-50 text-sky-700" },
+          card: { label: "クレカ", badgeClass: "bg-rose-50 text-rose-700" },
+          securities: { label: "証券", badgeClass: "bg-indigo-50 text-indigo-700" }
+        }[acc.type] || { label: "口座", badgeClass: "bg-slate-100 text-slate-700" };
+
+        const amountPrefix = acc.type === "card" && acc.balance > 0 ? "-" : "";
+
+        return `
+          <div data-acc-id="${esc(acc.id)}" class="account-item bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-2xs flex items-center justify-between gap-3 active:scale-[0.99] active:bg-slate-50 cursor-pointer transition">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-3 h-10 rounded-full shrink-0" style="background:${esc(acc.color)}"></div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${typeMeta.badgeClass}">${typeMeta.label}</span>
+                  <h3 class="text-sm font-bold text-slate-900 truncate">${esc(acc.name)}</h3>
+                </div>
+                ${acc.sub ? `<p class="text-[11px] text-slate-500 truncate mt-0.5">${esc(acc.sub)}</p>` : ""}
+              </div>
+            </div>
+            <div class="text-right shrink-0">
+              <p class="text-base font-bold ${acc.type === "card" ? "text-rose-600" : "text-slate-900"}">
+                ${amountPrefix}${formatYen(acc.balance)}
+              </p>
+              <p class="text-[10px] text-slate-400">タップで更新</p>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderAccounts() {
+        const html = state.accounts.length
+          ? state.accounts.map(createAccountCardHTML).join("")
+          : `<div class="bg-white rounded-2xl p-6 text-center text-xs text-slate-400 border border-slate-200/80">口座が登録されていません。「構成編集」から追加してください。</div>`;
+
+        document.getElementById("dashboard-accounts-list").innerHTML = html;
+        document.getElementById("full-accounts-list").innerHTML = html;
+        document.getElementById("accounts-count-label").textContent = `${state.accounts.length}件`;
+      }
+
+      function createTxRowHTML(tx, allowDelete = false) {
+        const acc = state.accounts.find((a) => a.id === tx.accountId);
+        const isInc = tx.type === "income";
+        return `
+          <div class="p-3.5 flex items-center justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-2">
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-md ${isInc ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}">
+                  ${esc(tx.category)}
+                </span>
+                <span class="text-[11px] text-slate-400">${esc(tx.date)}</span>
+              </div>
+              <p class="text-xs text-slate-600 truncate mt-1">
+                ${tx.memo ? esc(tx.memo) : "<span class='text-slate-400'>メモなし</span>"}
+                ${acc ? `<span class="text-slate-400"> ・ ${esc(acc.name)}</span>` : ""}
+              </p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="text-sm font-bold ${isInc ? "text-emerald-600" : "text-slate-900"}">
+                ${isInc ? "+" : "-"}${formatYen(tx.amount)}
+              </span>
+              ${allowDelete ? `
+                <button type="button" data-del-tx="${esc(tx.id)}" aria-label="削除" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              ` : ""}
+            </div>
+          </div>
+        `;
+      }
+
+      function renderTransactions() {
+        const sorted = [...state.transactions].sort((a, b) => b.date.localeCompare(a.date));
+        const recent = sorted.slice(0, 5);
+
+        const dashList = document.getElementById("dashboard-tx-list");
+        dashList.innerHTML = recent.length
+          ? recent.map((t) => createTxRowHTML(t, false)).join("")
+          : `<p class="text-xs text-slate-400 text-center py-6">まだ収支メモがありません。右上の「＋収支記録」から追加できます。</p>`;
+
+        const filterEl = document.getElementById("filter-month");
+        const months = Array.from(new Set(sorted.map((t) => t.date.slice(0, 7))));
+        const currentYm = getLocalDateStr().slice(0, 7);
+        if (!months.includes(currentYm)) months.unshift(currentYm);
+
+        const prevSelected = filterEl.value || "ALL";
+        filterEl.innerHTML = `<option value="ALL">すべての期間 (${sorted.length}件)</option>` +
+          months.map((m) => `<option value="${m}">${m.replace("-", "年")}月</option>`).join("");
+        filterEl.value = Array.from(filterEl.options).some((o) => o.value === prevSelected) ? prevSelected : "ALL";
+
+        const filtered = filterEl.value === "ALL"
+          ? sorted
+          : sorted.filter((t) => t.date.startsWith(filterEl.value));
+
+        const fullList = document.getElementById("full-tx-list");
+        fullList.innerHTML = filtered.length
+          ? filtered.map((t) => createTxRowHTML(t, true)).join("")
+          : `<p class="text-xs text-slate-400 text-center py-8">該当する履歴がありません</p>`;
+      }
+
+      function renderManageAccountsList() {
+        const container = document.getElementById("manage-accounts-list");
+        if (!state.accounts.length) {
+          container.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">口座がありません</p>`;
+          return;
+        }
+        const typeNames = { bank: "銀行", card: "クレカ", securities: "証券" };
+        container.innerHTML = state.accounts.map((acc) => `
+          <div class="p-2.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center gap-2">
+            <input type="color" data-edit-acc-color="${esc(acc.id)}" value="${esc(acc.color)}" class="w-7 h-7 rounded cursor-pointer border-0 bg-transparent shrink-0" />
+            <div class="flex-1 min-w-0 space-y-1">
+              <div class="flex items-center gap-1.5">
+                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-600 shrink-0">${typeNames[acc.type]}</span>
+                <input type="text" data-edit-acc-name="${esc(acc.id)}" value="${esc(acc.name)}" class="w-full bg-white px-2 py-1 rounded border border-slate-200 text-xs font-bold text-slate-800" />
+              </div>
+              <input type="text" data-edit-acc-sub="${esc(acc.id)}" value="${esc(acc.sub)}" placeholder="サブメモ" class="w-full bg-white px-2 py-1 rounded border border-slate-200 text-[11px] text-slate-600" />
+            </div>
+            <button type="button" data-del-acc="${esc(acc.id)}" class="p-2 text-rose-500 hover:bg-rose-50 rounded-lg shrink-0" title="削除">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </div>
+        `).join("");
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function renderManageCategoriesList() {
+        const list = state.categories[catEditTab] || [];
+        const container = document.getElementById("manage-categories-list");
+        container.innerHTML = list.map((cat, idx) => `
+          <div class="flex items-center justify-between px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200">
+            <span class="text-xs font-bold text-slate-800">${esc(cat)}</span>
+            <button type="button" data-del-cat="${idx}" class="p-1 text-rose-500 hover:bg-rose-50 rounded-lg">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </div>
+        `).join("");
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function populateTxFormSelects() {
+        const catSelect = document.getElementById("select-tx-category");
+        const cats = state.categories[txFormType] || [];
+        catSelect.innerHTML = cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+
+        const accSelect = document.getElementById("select-tx-account");
+        accSelect.innerHTML = `<option value="">口座・カードに連動しない（メモのみ）</option>` +
+          state.accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}（現在: ${formatYen(a.balance)}）</option>`).join("");
+      }
+
+      function renderAll() {
+        renderSummaryAndCharts();
+        renderAccounts();
+        renderTransactions();
+        if (window.lucide) lucide.createIcons();
+      }
+
+      document.addEventListener("DOMContentLoaded", () => {
+        renderAll();
+
+        document.getElementById("btn-menu-open").addEventListener("click", openDrawer);
+        document.getElementById("btn-menu-close").addEventListener("click", closeDrawer);
+        document.getElementById("drawer-backdrop").addEventListener("click", closeDrawer);
+        document.querySelectorAll(".nav-item").forEach((btn) => {
+          btn.addEventListener("click", () => switchView(btn.dataset.nav));
+        });
+
+        document.getElementById("btn-carousel-prev").addEventListener("click", () => goToSlide(currentSlide - 1));
+        document.getElementById("btn-carousel-next").addEventListener("click", () => goToSlide(currentSlide + 1));
+        document.querySelectorAll(".carousel-dot").forEach((dot) => {
+          dot.addEventListener("click", () => goToSlide(Number(dot.dataset.slide)));
+        });
+
+        const viewport = document.getElementById("carousel-viewport");
+        let touchStartX = 0;
+        let touchStartY = 0;
+        viewport.addEventListener("touchstart", (e) => {
+          touchStartX = e.touches[0].clientX;
+          touchStartY = e.touches[0].clientY;
+        }, { passive: true });
+        viewport.addEventListener("touchend", (e) => {
+          const dx = e.changedTouches[0].clientX - touchStartX;
+          const dy = e.changedTouches[0].clientY - touchStartY;
+          if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+            goToSlide(dx < 0 ? currentSlide + 1 : currentSlide - 1);
+          }
+        }, { passive: true });
+
+        document.querySelectorAll("[data-close-modal]").forEach((btn) => {
+          btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
+        });
+        document.querySelectorAll("[id^='modal-']").forEach((modal) => {
+          modal.addEventListener("click", (e) => {
+            if (e.target === modal) closeModal(modal.id);
+          });
+        });
+
+        document.body.addEventListener("click", (e) => {
+          const card = e.target.closest(".account-item");
+          if (card) {
+            const acc = state.accounts.find((a) => a.id === card.dataset.accId);
+            if (!acc) return;
+            editingAccountId = acc.id;
+            const typeNames = { bank: "銀行口座", card: "クレジットカード", securities: "証券口座" };
+            document.getElementById("modal-bal-type").textContent = typeNames[acc.type] || "口座";
+            document.getElementById("modal-bal-name").textContent = acc.name;
+            document.getElementById("modal-bal-label").textContent = acc.type === "card"
+              ? "今月の利用・引落予定額（円）"
+              : "現在の残高（円）";
+            document.getElementById("input-bal-amount").value = String(acc.balance);
+            openModal("modal-balance");
+          }
+        });
+
+        document.querySelectorAll("[data-quick-add]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const delta = Number(btn.dataset.quickAdd);
+            const input = document.getElementById("input-bal-amount");
+            if (delta === 0) {
+              input.value = "0";
+            } else {
+              const cur = sanitizeAmount(input.value);
+              input.value = String(Math.max(0, cur + delta));
+            }
+          });
+        });
+
+        document.getElementById("btn-save-balance").addEventListener("click", () => {
+          const acc = state.accounts.find((a) => a.id === editingAccountId);
+          if (acc) {
+            acc.balance = sanitizeAmount(document.getElementById("input-bal-amount").value);
+            saveState();
+            renderAll();
+          }
+          closeModal("modal-balance");
+        });
+
+        document.getElementById("btn-open-tx").addEventListener("click", () => {
+          txFormType = "expense";
+          document.getElementById("tab-tx-expense").className = "py-2 text-xs font-bold rounded-lg bg-white text-rose-600 shadow-2xs transition";
+          document.getElementById("tab-tx-income").className = "py-2 text-xs font-bold rounded-lg text-slate-600 transition";
+          document.getElementById("input-tx-amount").value = "";
+          document.getElementById("input-tx-memo").value = "";
+          document.getElementById("input-tx-date").value = getLocalDateStr();
+          populateTxFormSelects();
+          openModal("modal-tx");
+        });
+
+        document.getElementById("tab-tx-expense").addEventListener("click", () => {
+          txFormType = "expense";
+          document.getElementById("tab-tx-expense").className = "py-2 text-xs font-bold rounded-lg bg-white text-rose-600 shadow-2xs transition";
+          document.getElementById("tab-tx-income").className = "py-2 text-xs font-bold rounded-lg text-slate-600 transition";
+          populateTxFormSelects();
+        });
+        document.getElementById("tab-tx-income").addEventListener("click", () => {
+          txFormType = "income";
+          document.getElementById("tab-tx-income").className = "py-2 text-xs font-bold rounded-lg bg-white text-emerald-600 shadow-2xs transition";
+          document.getElementById("tab-tx-expense").className = "py-2 text-xs font-bold rounded-lg text-slate-600 transition";
+          populateTxFormSelects();
+        });
+
+        document.getElementById("btn-save-tx").addEventListener("click", () => {
+          const amount = sanitizeAmount(document.getElementById("input-tx-amount").value);
+          if (amount <= 0) {
+            alert("金額を入力してください。");
+            return;
+          }
+          const category = document.getElementById("select-tx-category").value || "その他";
+          const date = document.getElementById("input-tx-date").value || getLocalDateStr();
+          const accountId = document.getElementById("select-tx-account").value;
+          const memo = document.getElementById("input-tx-memo").value.trim();
+
+          state.transactions.unshift({
+            id: uid("tx"),
+            type: txFormType,
+            amount,
+            category,
+            accountId,
+            date,
+            memo
+          });
+
+          if (accountId) {
+            const acc = state.accounts.find((a) => a.id === accountId);
+            if (acc) {
+              if (acc.type === "card") {
+                acc.balance = Math.max(0, acc.balance + (txFormType === "expense" ? amount : -amount));
+              } else {
+                acc.balance = Math.max(0, acc.balance + (txFormType === "income" ? amount : -amount));
+              }
+            }
+          }
+
+          saveState();
+          renderAll();
+          closeModal("modal-tx");
+        });
+
+        document.getElementById("full-tx-list").addEventListener("click", (e) => {
+          const delBtn = e.target.closest("[data-del-tx]");
+          if (!delBtn) return;
+          if (!confirm("この収支履歴を削除しますか？（口座残高は自動では戻りません）")) return;
+          state.transactions = state.transactions.filter((t) => t.id !== delBtn.dataset.delTx);
+          saveState();
+          renderAll();
+        });
+
+        document.getElementById("filter-month").addEventListener("change", renderTransactions);
+        document.getElementById("btn-goto-history").addEventListener("click", () => switchView("history"));
+
+        const openManageAccounts = () => {
+          renderManageAccountsList();
+          openModal("modal-manage-accounts");
+        };
+        document.getElementById("btn-edit-accounts").addEventListener("click", openManageAccounts);
+        document.getElementById("btn-edit-accounts-sub").addEventListener("click", openManageAccounts);
+
+        document.getElementById("manage-accounts-list").addEventListener("change", (e) => {
+          const nameId = e.target.dataset.editAccName;
+          const subId = e.target.dataset.editAccSub;
+          const colorId = e.target.dataset.editAccColor;
+          if (nameId) {
+            const acc = state.accounts.find((a) => a.id === nameId);
+            if (acc && e.target.value.trim()) acc.name = e.target.value.trim().slice(0, 30);
+          }
+          if (subId) {
+            const acc = state.accounts.find((a) => a.id === subId);
+            if (acc) acc.sub = e.target.value.trim().slice(0, 40);
+          }
+          if (colorId) {
+            const acc = state.accounts.find((a) => a.id === colorId);
+            if (acc) acc.color = e.target.value;
+          }
+          saveState();
+          renderAll();
+        });
+
+        document.getElementById("manage-accounts-list").addEventListener("click", (e) => {
+          const delBtn = e.target.closest("[data-del-acc]");
+          if (!delBtn) return;
+          if (!confirm("この口座・カードを削除しますか？")) return;
+          state.accounts = state.accounts.filter((a) => a.id !== delBtn.dataset.delAcc);
+          saveState();
+          renderManageAccountsList();
+          renderAll();
+        });
+
+        document.getElementById("btn-add-account").addEventListener("click", () => {
+          const type = document.getElementById("new-acc-type").value;
+          const name = document.getElementById("new-acc-name").value.trim();
+          const sub = document.getElementById("new-acc-sub").value.trim();
+          const color = document.getElementById("new-acc-color").value || "#3b82f6";
+          if (!name) {
+            alert("口座またはカードの名称を入力してください。");
+            return;
+          }
+          state.accounts.push({
+            id: uid("acc"),
+            type,
+            name: name.slice(0, 30),
+            sub: sub.slice(0, 40),
+            balance: 0,
+            color
+          });
+          document.getElementById("new-acc-name").value = "";
+          document.getElementById("new-acc-sub").value = "";
+          saveState();
+          renderManageAccountsList();
+          renderAll();
+        });
+
+        const openManageCategories = (initialTab = "expense") => {
+          catEditTab = initialTab;
+          document.getElementById("tab-cat-expense").className = catEditTab === "expense"
+            ? "py-1.5 text-xs font-bold rounded-lg bg-white text-slate-900 shadow-2xs"
+            : "py-1.5 text-xs font-bold rounded-lg text-slate-600";
+          document.getElementById("tab-cat-income").className = catEditTab === "income"
+            ? "py-1.5 text-xs font-bold rounded-lg bg-white text-slate-900 shadow-2xs"
+            : "py-1.5 text-xs font-bold rounded-lg text-slate-600";
+          renderManageCategoriesList();
+          openModal("modal-manage-categories");
+        };
+        document.getElementById("btn-edit-categories").addEventListener("click", () => openManageCategories("expense"));
+        document.getElementById("btn-edit-categories-sub").addEventListener("click", () => openManageCategories("expense"));
+        document.getElementById("btn-open-cat-from-tx").addEventListener("click", () => openManageCategories(txFormType));
+
+        document.getElementById("tab-cat-expense").addEventListener("click", () => openManageCategories("expense"));
+        document.getElementById("tab-cat-income").addEventListener("click", () => openManageCategories("income"));
+
+        document.getElementById("manage-categories-list").addEventListener("click", (e) => {
+          const delBtn = e.target.closest("[data-del-cat]");
+          if (!delBtn) return;
+          const idx = Number(delBtn.dataset.delCat);
+          if (state.categories[catEditTab].length <= 1) {
+            alert("最低1つのカテゴリが必要です。");
+            return;
+          }
+          state.categories[catEditTab].splice(idx, 1);
+          saveState();
+          renderManageCategoriesList();
+          populateTxFormSelects();
+        });
+
+        document.getElementById("btn-add-category").addEventListener("click", () => {
+          const name = document.getElementById("new-cat-name").value.trim().slice(0, 24);
+          if (!name) return;
+          if (!state.categories[catEditTab].includes(name)) {
+            state.categories[catEditTab].push(name);
+            saveState();
+          }
+          document.getElementById("new-cat-name").value = "";
+          renderManageCategoriesList();
+          populateTxFormSelects();
+        });
+
+        document.getElementById("btn-add-goal").addEventListener("click", () => {
+          editingGoalId = null;
+          document.getElementById("modal-goal-title").textContent = "新しい貯金目標を追加";
+          document.getElementById("input-goal-name").value = "";
+          document.getElementById("input-goal-current").value = "0";
+          document.getElementById("input-goal-target").value = "100000";
+          document.getElementById("btn-delete-goal").classList.add("hidden");
+          openModal("modal-goal");
+        });
+
+        document.getElementById("goals-list").addEventListener("click", (e) => {
+          const card = e.target.closest(".goal-card");
+          if (!card) return;
+          const goal = state.goals.find((g) => g.id === card.dataset.goalId);
+          if (!goal) return;
+          editingGoalId = goal.id;
+          document.getElementById("modal-goal-title").textContent = "目的別貯金の編集・追加";
+          document.getElementById("input-goal-name").value = goal.name;
+          document.getElementById("input-goal-current").value = String(goal.current);
+          document.getElementById("input-goal-target").value = String(goal.target);
+          document.getElementById("btn-delete-goal").classList.remove("hidden");
+          openModal("modal-goal");
+        });
+
+        document.querySelectorAll("[data-goal-add]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const addVal = Number(btn.dataset.goalAdd);
+            const curInput = document.getElementById("input-goal-current");
+            curInput.value = String(sanitizeAmount(curInput.value) + addVal);
+          });
+        });
+
+        document.getElementById("btn-save-goal").addEventListener("click", () => {
+          const name = document.getElementById("input-goal-name").value.trim() || "貯金目標";
+          const current = sanitizeAmount(document.getElementById("input-goal-current").value);
+          const target = Math.max(1, sanitizeAmount(document.getElementById("input-goal-target").value));
+
+          if (editingGoalId) {
+            const g = state.goals.find((item) => item.id === editingGoalId);
+            if (g) {
+              g.name = name.slice(0, 30);
+              g.current = current;
+              g.target = target;
+            }
+          } else {
+            state.goals.push({
+              id: uid("goal"),
+              name: name.slice(0, 30),
+              current,
+              target,
+              color: "#4f46e5"
+            });
+          }
+          saveState();
+          renderAll();
+          closeModal("modal-goal");
+        });
+
+        document.getElementById("btn-delete-goal").addEventListener("click", () => {
+          if (!editingGoalId) return;
+          if (!confirm("この貯金目標を削除しますか？")) return;
+          state.goals = state.goals.filter((g) => g.id !== editingGoalId);
+          saveState();
+          renderAll();
+          closeModal("modal-goal");
+        });
+
+        document.getElementById("btn-export-json").addEventListener("click", () => {
+          const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `money_backup_${getLocalDateStr()}.json`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        });
+
+        document.getElementById("input-import-json").addEventListener("change", (e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            try {
+              const imported = JSON.parse(String(ev.target?.result || ""));
+              if (!imported || !Array.isArray(imported.accounts)) {
+                throw new Error("Invalid format");
+              }
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(imported));
+              state = loadState();
+              saveState();
+              renderAll();
+              closeDrawer();
+              alert("バックアップデータを復元しました！");
+            } catch (err) {
+              alert("ファイルの読み込みに失敗しました。正しいバックアップJSONを選択してください。");
+            }
+          };
+          reader.readAsText(file);
+          e.target.value = "";
+        });
+
+        document.getElementById("btn-reset-data").addEventListener("click", () => {
+          if (!confirm("すべてのデータを初期状態に戻しますか？現在の記録は消去されます。")) return;
+          state = getDefaultState();
+          saveState();
+          renderAll();
+          closeDrawer();
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
